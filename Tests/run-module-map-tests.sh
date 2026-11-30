@@ -6,11 +6,13 @@ set -euo pipefail
 parse_test_args "$@"
 
 # Clang module imports need Clang; GCC has no -fmodules for Objective-C.
-cc=${CC:-$(gnustep-config --variable=CC 2>/dev/null || echo clang)}
-case "$("$cc" --version 2>&1)" in
+# CC may carry flags (MSYS2's gnustep-make says "clang -std=gnu23"), so
+# it's split into words and run as an array.
+read -r -a cc <<< "${CC:-$(gnustep-config --variable=CC 2>/dev/null || echo clang)}"
+case "$("${cc[@]}" --version 2>&1)" in
   *clang*) ;;
   *)
-    echo "Skipping module map regressions: $cc is not Clang."
+    echo "Skipping module map regressions: ${cc[*]} is not Clang."
     exit 0
     ;;
 esac
@@ -87,7 +89,7 @@ done
 # not from an older XCTest installed next to Foundation.
 set +e
 # shellcheck disable=SC2086
-output=$(cd "$work_dir" && "$cc" -I"$work_dir/Headers" $objc_flags -x objective-c \
+output=$(cd "$work_dir" && "${cc[@]}" -I"$work_dir/Headers" $objc_flags -x objective-c \
   -E -M -MF deps "$work_dir/Headers/XCTest/XCTest.h" 2>&1)
 status=$?
 set -e
@@ -102,7 +104,7 @@ stray=$(tr ' \\' '\n\n' < "$work_dir/deps" | grep '/XCTest/' \
 compile_client() {
   set +e
   # shellcheck disable=SC2086
-  output=$(cd "$work_dir" && "$cc" "$@" $objc_flags -fmodules \
+  output=$(cd "$work_dir" && "${cc[@]}" "$@" $objc_flags -fmodules \
     -fmodules-cache-path="$work_dir/cache" -fsyntax-only client.m 2>&1)
   status=$?
   set -e
