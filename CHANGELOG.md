@@ -3,9 +3,9 @@
 Releases of this fork (danjboyd/tools-xctest). Versions are tagged
 `vX.Y.Z`; 0.1.x are upstream's (gnustep/tools-xctest).
 
-## Unreleased
+## 0.9.0
 
-UI testing for hosted tests (issue #26).
+UI testing for hosted tests (issue #26), and the testing guide on Windows.
 
 - `libXCTestUI` (`#import <XCTest/XCUI.h>`): Apple's `XCUIApplication`,
   `XCUIElement` and `XCUIElementQuery` names for finding an application's
@@ -21,6 +21,10 @@ UI testing for hosted tests (issue #26).
   under that window rather than among the application's windows. GNUstep
   runs a sheet modally, so tests answer it from the UI test thread.
 - Not yet: tables, double clicks, and keys other than typed text.
+- Docs: the [testing guide](Docs/testing-your-app.md) installs tools-xctest
+  with `gnustep install tools-xctest` (gnustep-cli 0.1.9), and covers
+  Windows; CI follows it on clean Ubuntu and Windows installs. The design
+  for the remaining UI testing work is in `Docs/ui-testing-design.md`.
 
 ## 0.8.1
 
