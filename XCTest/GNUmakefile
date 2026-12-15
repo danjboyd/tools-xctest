@@ -1,6 +1,7 @@
 include $(GNUSTEP_MAKEFILES)/common.make
 
 PACKAGE_NAME = XCTest
+GNUSTEP_MAKE_PARALLEL_BUILDING = no
 
 LIBRARY_NAME = XCTest
 # libXCTestHost works through LD_PRELOAD, so there is no -host on Windows.
