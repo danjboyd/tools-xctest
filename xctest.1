@@ -140,6 +140,15 @@ Stop the application and fail if it hasn't started the tests within
 .I seconds
 (default 60; 0 waits forever).
 The tests themselves have no time limit.
+.TP
+.B \-host\-debuggable
+Let any process of yours attach a debugger to the application, from the
+moment it starts: one that waits for it by name finds it traceable.
+Linux otherwise lets a debugger trace only what it started itself
+(Yama's
+.B ptrace_scope
+1, Ubuntu's default).
+Linux only; elsewhere it changes nothing.
 .SS Performance tests
 .TP
 .BI \-performance\-baselines " path"

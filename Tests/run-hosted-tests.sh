@@ -56,6 +56,20 @@ assert_contains "Test Case '-[HostedTests testCanSeeTheApplicationsWindows]' pas
 grep -q '<testsuite name="HostedTests" tests="4" failures="0"' "$report_dir/hosted.xml" \
   || fail "expected a JUnit report from the host"
 
+# -host-debuggable: a debugger that didn't start the app may trace it, where
+# Linux otherwise refuses one (Yama's ptrace_scope 1); without it, not.
+if [ "$(uname -s)" = Linux ]; then
+  HOSTED_TRACE_EXPECT=yes run_hosted -host-debuggable -only-testing:HostedFixture/HostedTraceTests
+  assert_status 0
+  assert_contains "HostedTraceTests: 1 tests PASSED"
+  assert_not_contains " SKIPPED at "
+  if [ "$(cat /proc/sys/kernel/yama/ptrace_scope 2>/dev/null)" = 1 ]; then
+    HOSTED_TRACE_EXPECT=no run_hosted -only-testing:HostedFixture/HostedTraceTests
+    assert_status 0
+    assert_contains "HostedTraceTests: 1 tests PASSED"
+  fi
+fi
+
 # An app that quits without launching is an error, not a pass.
 HOSTAPP_EXIT_EARLY=1 run_hosted
 assert_status 1

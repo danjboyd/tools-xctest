@@ -462,6 +462,12 @@ and fails; the tests themselves have no time limit. On a headless machine, run
 it under `xvfb-run -a`. Tests that also run without a host can skip themselves
 with `XCTSkipUnless(NSApp != nil)`.
 
+To debug the tests inside the app, start the debugger waiting for it
+(`lldb -n MyApp -w`, an IDE's attach to a process by name) and run xctest
+with `-host-debuggable`. On Linux a debugger may otherwise trace only what
+it started itself (Yama's `ptrace_scope` 1, Ubuntu's default); with it, the
+app lets any of your processes trace it from its first instruction.
+
 #### Driving modal windows from a test thread
 
 On the main thread, a test that opens a modal window (`-[NSAlert runModal]`,
