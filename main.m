@@ -25,6 +25,11 @@
 #else
 #include <dlfcn.h>
 #include <limits.h>
+#if defined(__linux__)
+#include <errno.h>
+#include <string.h>
+#include <sys/prctl.h>
+#endif
 #include <signal.h>
 #include <unistd.h>
 #endif
@@ -60,6 +65,8 @@ static void PrintUsage(FILE *stream)
     fprintf(stream, "  -list-tests                 List the selected tests, one identifier per line, without running them\n");
     fprintf(stream, "  -list-tests-json            List the selected tests as JSON, without running them\n");
     fprintf(stream, "  -host <app>                 Run the tests inside a running application (.app or executable)\n");
+    fprintf(stream, "  -host-debuggable            Let any of your processes attach a debugger to the host, where\n");
+    fprintf(stream, "                              Linux lets one trace only what it started (Yama ptrace_scope 1)\n");
     fprintf(stream, "  -host-launch-timeout <s>    Give up if the host hasn't started the tests after <s> seconds\n");
     fprintf(stream, "                              (default 60; 0 waits forever; test time doesn't count)\n");
     fprintf(stream, "  -performance-baselines <path>  Fail measured tests that regress against these baselines (JSON)\n");
@@ -358,7 +365,7 @@ static int RunTestsInHost(NSString *hostPath, NSString *testBundlePath, NSString
                           GSXCTestRepetitionMode repetitionMode, NSInteger testIterations,
                           BOOL randomOrder, unsigned long long orderSeed,
                           BOOL testTimeoutsEnabled, NSTimeInterval defaultAllowance,
-                          NSTimeInterval maximumAllowance, NSTimeInterval launchTimeout)
+                          NSTimeInterval maximumAllowance, NSTimeInterval launchTimeout, BOOL debuggable)
 {
     fprintf(stderr, "xctest: -host is not supported on Windows\n");
     return 1;
@@ -395,7 +402,7 @@ static int RunTestsInHost(NSString *hostPath, NSString *testBundlePath, NSString
                           GSXCTestRepetitionMode repetitionMode, NSInteger testIterations,
                           BOOL randomOrder, unsigned long long orderSeed,
                           BOOL testTimeoutsEnabled, NSTimeInterval defaultAllowance,
-                          NSTimeInterval maximumAllowance, NSTimeInterval launchTimeout)
+                          NSTimeInterval maximumAllowance, NSTimeInterval launchTimeout, BOOL debuggable)
 {
     NSFileManager *fileManager = [NSFileManager defaultManager];
     NSString *executable = hostPath;
@@ -484,6 +491,29 @@ static int RunTestsInHost(NSString *hostPath, NSString *testBundlePath, NSString
     NSTask *task = [[[NSTask alloc] init] autorelease];
     [task setLaunchPath:executable];
     [task setArguments:[NSArray array]];
+#if defined(__linux__)
+    // Through xctest itself (main's -host-exec-debuggable), which allows any
+    // tracer and then executes the application with the preload: so a
+    // debugger that waits for the application finds it traceable at once.
+    if (debuggable) {
+        char selfPath[PATH_MAX];
+        ssize_t length = readlink("/proc/self/exe", selfPath, sizeof(selfPath) - 1);
+
+        if (length <= 0) {
+            fprintf(stderr, "xctest: could not find xctest's own executable for -host-debuggable\n");
+            return 1;
+        }
+        selfPath[length] = '\0';
+        [task setLaunchPath:[NSString stringWithUTF8String:selfPath]];
+        [task setArguments:[NSArray arrayWithObjects:@"-host-exec-debuggable",
+                            [environment objectForKey:@"LD_PRELOAD"], executable, nil]];
+        if ([originalPreload length] > 0) {
+            [environment setObject:originalPreload forKey:@"LD_PRELOAD"];
+        } else {
+            [environment removeObjectForKey:@"LD_PRELOAD"];
+        }
+    }
+#endif
     [task setEnvironment:environment];
     NSString *startedFile = [statusFile stringByAppendingString:@".started"];
     NSDate *launchDeadline = [NSDate dateWithTimeIntervalSinceNow:launchTimeout];
@@ -589,6 +619,17 @@ static BOOL ListTests(GSXCTestRunner *runner, NSString *testBundlePath, NSString
 }
 
 int main(int argc, char *argv[]) {
+#if defined(__linux__)
+    // -host-debuggable's launch of the host: allow any tracer, which an exec
+    // keeps, then become the application with libXCTestHost preloaded.
+    if (argc == 4 && strcmp(argv[1], "-host-exec-debuggable") == 0) {
+        prctl(PR_SET_PTRACER, PR_SET_PTRACER_ANY, 0, 0, 0);
+        setenv("LD_PRELOAD", argv[2], 1);
+        execv(argv[3], &argv[3]);
+        fprintf(stderr, "xctest: could not run host application '%s': %s\n", argv[3], strerror(errno));
+        return 127;
+    }
+#endif
 #if defined(_WIN32)
     // "\n" stays "\n", as on other systems: test lists and JSON are read by
     // scripts, and Windows consoles show it as a line break.
@@ -607,6 +648,7 @@ int main(int argc, char *argv[]) {
     BOOL listTests = NO;
     BOOL listTestsAsJSON = NO;
     NSString *hostPath = nil;
+    BOOL hostDebuggable = NO;
     NSTimeInterval hostLaunchTimeout = 60;
     NSString *performanceBaselinesPath = nil;
     BOOL updatePerformanceBaselines = NO;
@@ -896,6 +938,11 @@ int main(int argc, char *argv[]) {
             continue;
         }
 
+        if ([argument isEqualToString:@"-host-debuggable"]) {
+            hostDebuggable = YES;
+            continue;
+        }
+
         if ([argument isEqualToString:@"-host-launch-timeout"]) {
             char *end = NULL;
             hostLaunchTimeout = (i + 1 < argc) ? strtod(argv[++i], &end) : -1;
@@ -1055,7 +1102,7 @@ int main(int argc, char *argv[]) {
                                   performanceReportPath,
                                   repetitionMode, testIterations, randomOrder, orderSeed,
                                   testTimeoutsEnabled,
-                                  defaultAllowance, maximumAllowance, hostLaunchTimeout);
+                                  defaultAllowance, maximumAllowance, hostLaunchTimeout, hostDebuggable);
         goto cleanup;
     }
 

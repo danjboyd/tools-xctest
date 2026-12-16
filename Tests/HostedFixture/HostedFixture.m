@@ -59,6 +59,55 @@
 
 @end
 
+#if defined(__linux__)
+#include <errno.h>
+#include <sys/ptrace.h>
+#include <sys/wait.h>
+#include <unistd.h>
+#endif
+
+// Whether a process the application didn't start may trace it, as a
+// debugger attaching to it is: run-hosted-tests.sh says which it expects in
+// HOSTED_TRACE_EXPECT ("yes" with -host-debuggable).
+@interface HostedTraceTests : XCTestCase
+@end
+
+@implementation HostedTraceTests
+
+- (void)setUp
+{
+    XCTSkipUnless(NSApp != nil, @"needs a host application");
+    XCTSkipUnless(getenv("HOSTED_TRACE_EXPECT") != NULL, @"run-hosted-tests.sh says what to expect");
+}
+
+- (void)testAnotherProcessMayTraceTheApplicationOnlyWhenDebuggable
+{
+#if defined(__linux__)
+    BOOL expected = strcmp(getenv("HOSTED_TRACE_EXPECT"), "yes") == 0;
+    pid_t application = getpid();
+    pid_t child = fork();
+    int status = 0;
+
+    if (child == 0) {
+        if (ptrace(PTRACE_ATTACH, application, NULL, NULL) != 0) {
+            _exit(errno == EPERM ? 2 : 3);
+        }
+        waitpid(application, &status, __WALL);
+        ptrace(PTRACE_DETACH, application, NULL, NULL);
+        _exit(0);
+    }
+    XCTAssertTrue(child > 0);
+    while (waitpid(child, &status, 0) < 0 && errno == EINTR) {
+    }
+    XCTAssertTrue(WIFEXITED(status));
+    XCTAssertEqual(WEXITSTATUS(status), expected ? 0 : 2);
+#else
+    XCTSkip(@"Linux only");
+#endif
+}
+
+@end
+
 @interface HostedFailureTests : XCTestCase
 @end
 
