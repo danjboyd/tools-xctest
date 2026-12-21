@@ -25,6 +25,10 @@
 // window, abortModal, posting a wake event) go through the runtime, on the
 // main thread, and only when an NSApplication exists.
 
+#ifndef _GNU_SOURCE
+#define _GNU_SOURCE
+#endif
+
 #import <XCTest/GSXCTestMainThread.h>
 #import <XCTest/XCTestPrivate.h>
 
